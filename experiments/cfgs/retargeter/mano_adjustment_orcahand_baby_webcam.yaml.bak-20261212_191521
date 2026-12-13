@@ -1,0 +1,27 @@
+# MANO -> URDF alignment for orcahand_baby (right hand), fitted for camera (MediaPipe) teleop by
+# src/retargeter/retargeter_calibrate_camera.py on 2026-12-12 18:06 from the poses flat, table.
+# The previous version: mano_adjustment_orcahand_baby_webcam.yaml.bak-20261212_180631
+all:
+  translation: [-0.0064, 0.0032, 0.0035]
+  rotation: [-0.13, -0.378, -0.261]
+  scale: [0.779, 0.366, 0.339]
+thumb:
+  translation: [0.0, 0.0, 0.0]
+  rotation: [0.0, 0.0, 0.0]
+  scale: [1.0, 1.0, 1.0]
+index:
+  translation: [0.0006, 0.0029, -0.0075]
+  rotation: [0.0, 0.0, 0.0]
+  scale: [1.6, 1.6, 1.6]
+middle:
+  translation: [0.0006, 0.0037, -0.003]
+  rotation: [0.0, 0.0, 0.0]
+  scale: [1.428, 1.428, 1.428]
+ring:
+  translation: [-0.0019, -0.0005, 0.0007]
+  rotation: [0.0, 0.0, 0.0]
+  scale: [1.538, 1.538, 1.538]
+pinky:
+  translation: [0.0006, -0.0061, 0.0097]
+  rotation: [0.0, 0.0, 0.0]
+  scale: [1.425, 1.425, 1.425]

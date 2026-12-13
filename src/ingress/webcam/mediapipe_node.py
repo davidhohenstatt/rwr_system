@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 import rclpy
+import rclpy.executors
 from rclpy.node import Node
 import numpy as np
 from std_msgs.msg import Float32MultiArray, MultiArrayDimension, MultiArrayLayout, Header
 from sensor_msgs.msg import Image
 from cv_bridge import CvBridge, CvBridgeError
 from webcam_mediapipe_ingress import MediaPipeTracker
+from contact_depth_fix import fix_pinch_depth
 from faive_system.src.common.utils import numpy_to_float32_multiarray
 import cv2
 
@@ -18,6 +20,10 @@ class MediapipeNode(Node):
         self.tracker.start()
 
         self.bridge = CvBridge()
+
+        # one camera often puts the thumb tip behind the palm in pinches (see contact_depth_fix.py)
+        self.pinch_depth_fix = self.declare_parameter("pinch_depth_fix", True).value
+        self.get_logger().info(f"pinch depth fix {'on' if self.pinch_depth_fix else 'off'}")
 
         ingress_hz = 40.
         self.timer = self.create_timer(1.0 / ingress_hz, self.timer_publish_cb)
@@ -90,6 +96,8 @@ class MediapipeNode(Node):
         if keypoint_positions_wo_wrist is not None:
             keypoint_positions_wo_wrist = self.normalize_scale(keypoint_positions_wo_wrist)
             keypoint_positions = self.add_forearm_keypoint(keypoint_positions_wo_wrist)
+            if self.pinch_depth_fix:
+                keypoint_positions = fix_pinch_depth(keypoint_positions)[0]
             keypoint_positions_msg = numpy_to_float32_multiarray(keypoint_positions)
             self.ingress_mano_pub.publish(keypoint_positions_msg)
     
@@ -123,9 +131,14 @@ class MediapipeNode(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = MediapipeNode()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()  # stops the camera thread and releases the camera
+        if rclpy.ok():
+            rclpy.shutdown()
 
 if __name__ == "__main__":
     main()

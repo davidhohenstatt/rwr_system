@@ -144,7 +144,13 @@ class RetargeterPlayerNode(Node):
             )
             self.keypoint_positions = None
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        # cpu by default: a retarget is ~2800 tiny kernel launches on 17 joints, 5.9 ms/call on the CPU vs 27 ms on a
+        # GPU (RTX 5070 laptop); "cuda" needs TORCH_DISABLE_NATIVE_JIT=1 when the env has no CUDA headers (cuda.h)
+        self.declare_parameter("retarget/device", "cpu")
+        device = self.get_parameter("retarget/device").value
+        if device == "cuda" and not torch.cuda.is_available():
+            device = "cpu"
+        self.get_logger().info(f"Retargeter on {device}")
 
         self.retargeter = Retargeter(
             device=device, mjcf_filepath=mjcf_filepath, urdf_filepath=urdf_filepath,

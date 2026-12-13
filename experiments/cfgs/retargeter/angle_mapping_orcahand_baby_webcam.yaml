@@ -1,0 +1,28 @@
+# joint-angle mapping (retarget_mode:=angles), q = gain * (raw - offset) in deg; fitted by experiments/teleop_camera/fit_angles.py on 20261212_185207 (2026-12-12 19:33)
+pip_dip_weight: 0.0
+pinch_assist: true
+pinch_d_full: 0.01
+pinch_d_none: 0.022
+joints:
+  thumb_cmc: {offset: 0.0, gain: 1.075}
+  thumb_abd: {offset: 0.0, gain: 0.5}
+  thumb_mcp: {offset: 10.0, gain: 0.728}
+  thumb_dip: {offset: 19.4, gain: 1.054}
+  index_abd: {offset: -22.4, gain: 1.0}
+  index_mcp: {offset: 17.9, gain: 1.451}
+  index_pip: {offset: 6.8, gain: 1.179}
+  middle_abd: {offset: -8.9, gain: 1.0}
+  middle_mcp: {offset: 21.8, gain: 1.546}
+  middle_pip: {offset: 20.4, gain: 1.209}
+  ring_abd: {offset: -0.6, gain: 1.0}
+  ring_mcp: {offset: 19.4, gain: 1.402}
+  ring_pip: {offset: 15.8, gain: 1.264}
+  pinky_abd: {offset: 10.6, gain: 1.0}
+  pinky_mcp: {offset: 11.2, gain: 1.309}
+  pinky_pip: {offset: 10.6, gain: 1.573}
+# thumb refinement (13 Dec, tuned with experiments/teleop_camera/sim_eval.py and the real session): the thumb
+# moves so its tip-to-fingertip vectors match the human's (scaled); replaces the pinch assist's snapping
+thumb_refine: true
+refine_reg_finger: 0.005
+refine_weight_pow: 3.0
+refine_nearest_boost: 4.0

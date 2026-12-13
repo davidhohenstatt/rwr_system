@@ -656,6 +656,26 @@ class Retargeter:
         loss = torch.sum((d_mano_thumb2indextip - d_thumb2indextip)**2) / (d_mano_thumb2indextip + 1e-2) # normalized loss
         return loss
 
+    def loss_pinch_fingers(self, robot_joints: torch.Tensor, mano_points: torch.Tensor, **finger_weights) -> torch.Tensor:
+        """
+        Pinch loss for each finger given as finger=weight (index, middle, ring, pinky): match the robot's thumb tip to
+        fingertip distance to the human's, weighted by 1 / (human distance + 1 cm) so that it matters in pinches and
+        hardly when the hand is open. loss_pinch_grasp is the index-only version.
+        """
+        mano_joints_dict = retarget_utils.get_mano_joints_dict(mano_points)
+        chain_transforms = self.chain.forward_kinematics(
+            self.joint_map @ (robot_joints / (180 / np.pi)),
+            frame_indices=self.frames_we_care_about
+        )
+        thumb_tip = transform_from_anchor(chain_transforms, self.finger_to_tip['thumb'], self.anchor_name).transform_points(self.root)
+        loss = torch.zeros((), device=robot_joints.device)
+        for finger, weight in finger_weights.items():
+            d_mano = torch.norm(mano_joints_dict[finger][[-1], :] - mano_joints_dict['thumb'][[-1], :])
+            tip = transform_from_anchor(chain_transforms, self.finger_to_tip[finger], self.anchor_name).transform_points(self.root)
+            d_robot = torch.norm(tip - thumb_tip)
+            loss = loss + weight * (d_mano - d_robot) ** 2 / (d_mano + 1e-2)
+        return loss
+
     def loss_virtual_coupling(self, robot_joints: torch.Tensor, mano_points: torch.Tensor, **couplings) -> torch.Tensor:
         """
         Loss function for the virtual coupling.

@@ -13,6 +13,8 @@ from ament_index_python.packages import get_package_share_directory
 # ros2 launch experiments retargeter_config_helper.launch.py                 # ORCA v2, starts its own hand controller
 # ros2 launch experiments retargeter_config_helper.launch.py hand:=baby      # the baby hand
 # ros2 launch experiments retargeter_config_helper.launch.py hand:=baby use_saved_keypoint:=hand_open  # no glove
+# ros2 launch experiments retargeter_config_helper.launch.py hand:=baby ingress:=webcam launch_hand_controller:=false
+#     # the laptop camera (MediaPipe) instead of the glove, only the model in RViz
 
 
 def launch_setup(context, *args, **kwargs):
@@ -37,13 +39,33 @@ def launch_setup(context, *args, **kwargs):
     )
     hand_scheme_filepath = os.path.join(get_package_share_directory("viz"), "models", hand_name, f"scheme_{hand_name}.yaml")
     mano_adjustments_filepath = os.path.join(get_package_share_directory("experiments"), "cfgs", "retargeter", f"mano_adjustment_{hand_name}.yaml")
+    # the camera has its own adjustments (fitted by src/retargeter/retargeter_calibrate_camera.py), if there are any
+    webcam_adjustments = mano_adjustments_filepath.replace(".yaml", "_webcam.yaml")
+    if LaunchConfiguration("ingress").perform(context) == "webcam" and os.path.exists(webcam_adjustments):
+        mano_adjustments_filepath = webcam_adjustments
     retargeter_cfg_filepath = os.path.join(get_package_share_directory("experiments"), "cfgs", "retargeter", f"retargeter_cfgs_{hand_name}.yaml")
 
     launch_description = []
 
     ## Define nodes
     # INGRESS NODE
-    if use_saved_keypoint == "":
+    ingress = LaunchConfiguration("ingress").perform(context)
+    if ingress not in ("rokoko", "webcam"):
+        raise ValueError(f"ingress:={ingress}: use rokoko or webcam")
+    if use_saved_keypoint == "" and ingress == "webcam":
+        launch_description.append(Node(
+                    package="ingress",
+                    executable="mediapipe_node.py",
+                    name="mediapipe_node",
+                    output="screen",
+                ))
+        launch_description.append(Node(
+                    package="rqt_image_view",
+                    executable="rqt_image_view",
+                    name="webcam_view",
+                    arguments=["/ingress/right/mediapipe/annotated_image"],
+                ))
+    elif use_saved_keypoint == "":
         ingress_node = Node(
                     package="ingress",
                     executable="rokoko_node.py",
@@ -144,6 +166,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "use_saved_keypoint", default_value="",
             description="'' to follow the Rokoko glove, or a stored pose (e.g. hand_open) to work without it.",
+        ),
+        DeclareLaunchArgument(
+            "ingress", default_value="rokoko",
+            description="rokoko (the glove) or webcam (the laptop camera, MediaPipe).",
         ),
         DeclareLaunchArgument(
             "launch_hand_controller", default_value="true",

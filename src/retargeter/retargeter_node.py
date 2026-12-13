@@ -9,6 +9,9 @@ from geometry_msgs.msg import PoseStamped, Point, Quaternion
 from visualization_msgs.msg import Marker, MarkerArray
 from std_srvs.srv import SetBool
 from faive_system.src.retargeter.retargeter import Retargeter
+from faive_system.src.retargeter.angle_retargeter import AngleRetargeter
+from faive_system.src.retargeter.one_euro import OneEuroFilter
+from rcl_interfaces.msg import SetParametersResult
 from faive_system.src.common.utils import numpy_to_float32_multiarray
 from faive_system.src.common.enums import HandChirality
 from std_msgs.msg import Bool
@@ -72,6 +75,22 @@ class RetargeterNode(Node):
         self._joint_angle_mea = self.get_parameter("retarget/joint_angle_mea").value
         self._joint_angles = 0.0
 
+        # smoothing of the commanded angles: ema (the old fixed blend retarget/joint_angle_mea per timer tick, 5 ms),
+        # one_euro (time-based, adapts to speed: strong on a still hand, little lag on fast moves) or none.
+        # The one_euro parameters can be changed live: ros2 param set /right/retargeter_node retarget/one_euro_beta 0.02
+        self.declare_parameter("retarget/filter", "ema")
+        self.declare_parameter("retarget/one_euro_min_cutoff", 1.0)  # Hz on a still hand; lower = smoother
+        self.declare_parameter("retarget/one_euro_beta", 0.01)  # per deg/s; higher = less lag on fast moves
+        self.declare_parameter("retarget/one_euro_d_cutoff", 1.0)  # Hz, for the speed estimate
+        self.filter_kind = self.get_parameter("retarget/filter").value
+        if self.filter_kind not in ("ema", "one_euro", "none"):
+            raise ValueError(f"retarget/filter {self.filter_kind}: use ema, one_euro or none")
+        self.one_euro = OneEuroFilter(self.get_parameter("retarget/one_euro_min_cutoff").value,
+                                      self.get_parameter("retarget/one_euro_beta").value,
+                                      self.get_parameter("retarget/one_euro_d_cutoff").value)
+        self.add_on_set_parameters_callback(self._on_set_parameters)
+        self.get_logger().info(f"Smoothing: {self.filter_kind}")
+
         debug = self.get_parameter("debug").value
         
         # subscribe to ingress topics
@@ -79,7 +98,13 @@ class RetargeterNode(Node):
             Float32MultiArray, f"/ingress/{self.hand_chirality}/mano", self.ingress_mano_cb, 5
         )
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        # cpu by default: a retarget is ~2800 tiny kernel launches on 17 joints, 5.9 ms/call on the CPU vs 27 ms on a
+        # GPU (RTX 5070 laptop); "cuda" needs TORCH_DISABLE_NATIVE_JIT=1 when the env has no CUDA headers (cuda.h)
+        self.declare_parameter("retarget/device", "cpu")
+        device = self.get_parameter("retarget/device").value
+        if device == "cuda" and not torch.cuda.is_available():
+            device = "cpu"
+        self.get_logger().info(f"Retargeter on {device}")
 
         self.retargeter = Retargeter(
             device=device, mjcf_filepath=mjcf_filepath, urdf_filepath=urdf_filepath,
@@ -88,6 +113,21 @@ class RetargeterNode(Node):
             optimizer=optimizer,
         )
         
+        # fingertips: Retargeter's fingertip-position optimisation; angles: copy the human joint angles
+        # (AngleRetargeter, mapping yaml retarget/angle_mapping, fitted by experiments/teleop_camera/fit_angles.py)
+        self.declare_parameter("retarget/mode", "fingertips")
+        self.declare_parameter("retarget/angle_mapping", "")
+        mode = self.get_parameter("retarget/mode").value
+        self.solver = self.retargeter
+        if mode == "angles":
+            mapping = self.get_parameter("retarget/angle_mapping").value or None
+            self.solver = AngleRetargeter(self.retargeter, mapping)
+            self.get_logger().info(f"Retarget mode: joint angles (mapping {mapping})")
+        elif mode != "fingertips":
+            raise ValueError(f"retarget/mode {mode}: use fingertips or angles")
+        else:
+            self.get_logger().info("Retarget mode: fingertip positions")
+
         self.joints_pub = self.create_publisher(
             Float32MultiArray, f"/{self.hand_chirality}/hand/policy_output", 5
         )
@@ -107,6 +147,18 @@ class RetargeterNode(Node):
         self.keypoint_positions = None
         self.enabled = self.get_parameter("enable_at_start").value
     
+    def _on_set_parameters(self, params):
+        for p in params:
+            if p.name == "retarget/one_euro_min_cutoff":
+                self.one_euro.min_cutoff = float(p.value)
+            elif p.name == "retarget/one_euro_beta":
+                self.one_euro.beta = float(p.value)
+            elif p.name == "retarget/one_euro_d_cutoff":
+                self.one_euro.d_cutoff = float(p.value)
+            elif p.name == "retarget/joint_angle_mea":
+                self._joint_angle_mea = float(p.value)
+        return SetParametersResult(successful=True)
+
     def ingress_mano_cb(self, msg):
         self.keypoint_positions = np.array(msg.data).reshape(-1, 3)
 
@@ -127,8 +179,13 @@ class RetargeterNode(Node):
                 self.mano_hand_visualizer.reset_markers()
 
             debug_dict = dict()
-            joint_angles, debug_dict = self.retargeter.retarget(self.keypoint_positions, debug_dict)
-            self._joint_angles = joint_angles*self._joint_angle_mea + self._joint_angles*(1-self._joint_angle_mea)
+            joint_angles, debug_dict = self.solver.retarget(self.keypoint_positions, debug_dict)
+            if self.filter_kind == "one_euro":
+                self._joint_angles = self.one_euro(joint_angles, self.get_clock().now().nanoseconds * 1e-9)
+            elif self.filter_kind == "none":
+                self._joint_angles = np.asarray(joint_angles)
+            else:
+                self._joint_angles = joint_angles*self._joint_angle_mea + self._joint_angles*(1-self._joint_angle_mea)
 
             if self.debug:
                 self.mano_hand_visualizer.generate_hand_markers(
