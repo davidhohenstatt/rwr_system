@@ -32,6 +32,27 @@ def config_path(hand: str, side: str = "right", configs_dir: Path = CONFIGS_DIR)
     return Path(configs_dir) / cfg_name(hand) / side / "config.yaml"
 
 
+def installed_configs_dir():
+    """The configs folder of the installed hand_control package (where calibration.yaml is saved), or None."""
+    try:
+        from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
+    except ImportError:  # ROS not sourced
+        return None
+    try:
+        return Path(get_package_share_directory("hand_control")) / "orca" / "configs"
+    except (PackageNotFoundError, OSError):  # not built, or AMENT_PREFIX_PATH unset
+        return None
+
+
+def default_config_path(hand: str, side: str = "right") -> Path:
+    """The config.yaml to drive a hand with: the installed one, which has calibration.yaml beside it, when the
+    workspace is sourced and built; otherwise the one in the source tree."""
+    installed = installed_configs_dir()
+    if installed is not None and config_path(hand, side, installed).exists():
+        return config_path(hand, side, installed)
+    return config_path(hand, side)
+
+
 def safety_max_current(config: dict):
     """The hand's current ceiling in mA from its config.yaml contents, or None when it has none."""
     value = config.get(SAFETY_KEY)
