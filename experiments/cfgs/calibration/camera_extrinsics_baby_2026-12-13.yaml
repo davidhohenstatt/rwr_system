@@ -1,0 +1,46 @@
+saved: '2026-12-13 01:11:09'
+hand: baby
+calibration: /home/benjamin-ohlert/ETH/RSC/HS2026/RWR/task_1_rl/ros_ws/src/rwr_system/experiments/cfgs/calibration/camera_extrinsics_baby_2026-12-13.npy
+hand_to_tag:
+- 0.002
+- -0.0729
+- 0.44101
+- 60.0
+- 0.0
+- 0.0
+start_hand_to_tag:
+- 0.0
+- -0.04
+- 0.423
+- 60.0
+- 0.0
+- 0.0
+shift_world_mm:
+- 2.0
+- 1.0
+- -37.5
+hand_T_camera:
+- - -0.999949
+  - -0.009343
+  - 0.003846
+  - -0.007833
+- - 0.000913
+  - -0.462675
+  - -0.886528
+  - 0.31006
+- - 0.010062
+  - -0.886479
+  - 0.46266
+  - 0.04906
+- - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+cube_world_mm_at_save:
+- -4.2
+- -25.36
+- -24.22
+cube_world_rpy_deg_at_save:
+- 86.3
+- -82.3
+- 173.6

@@ -209,7 +209,8 @@ def _run(config, status_q, events_q, stop, twin_q=None):
     else:
         from .detector import CubePoseEstimator
         detector = CubePoseEstimator(config["detector_ckpt"], config.get("cube_edge", 0.045), config.get("device", "auto"),
-                                     symmetric=config.get("symmetric_cube", True))
+                                     symmetric=config.get("symmetric_cube", True),
+                                     gamma=config.get("detect_gamma", 1.0), clahe=config.get("detect_clahe", 0.0))
         camera = OakCamera(config.get("exposure_us", 5000), config.get("iso", 400), camera_id=config.get("camera_id", ""))
     if camera is not None:
         K, dist = camera.K, camera.dist

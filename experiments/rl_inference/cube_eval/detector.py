@@ -60,7 +60,7 @@ def nms_on_cpu():
 
 class CubePoseEstimator:
     def __init__(self, ckpt=DEFAULT_CKPT, cube_edge=0.045, device="auto", min_score=0.3, crop=None, symmetric=True,
-                 model=None):
+                 model=None, gamma=1.0, clahe=0.0):
         """model: anything with get_detections() instead of the checkpoint's network (tests)."""
         # Apple Silicon: Mask R-CNN's nms has no MPS implementation, run it on the CPU. Before importing torch.
         os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
@@ -83,7 +83,21 @@ class CubePoseEstimator:
         self.last_pose = None  # (rvec, tvec) of the last good detection, the start of the refinement
         self.misses = 0
         self.symmetric = symmetric
+        # Image correction for the network only (the window and the video keep the camera image): gamma < 1 brightens
+        # the dark tones, clahe > 0 (OpenCV's clip limit, 1-3) raises the local contrast of the brightness channel.
+        self.lut = None if gamma == 1.0 else np.clip(((np.arange(256) / 255.0) ** gamma) * 255.0, 0, 255).astype(np.uint8)
+        self.clahe = cv2.createCLAHE(clipLimit=float(clahe), tileGridSize=(8, 8)) if clahe > 0 else None
         self.reference = None  # symmetric: the orientation last returned (3x3), kept while the cube is lost
+
+    def correct(self, image_bgr):
+        """The image as the network gets it: gamma, then CLAHE on the L channel of Lab (colours kept)."""
+        if self.lut is not None:
+            image_bgr = cv2.LUT(image_bgr, self.lut)
+        if self.clahe is not None:
+            lab = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2LAB)
+            lab[:, :, 0] = self.clahe.apply(lab[:, :, 0])
+            image_bgr = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+        return image_bgr
 
     def detect(self, image_bgr, K, dist=None):
         """(R 3x3, t 3, corner pixels 8x2, score) of the cube in the camera frame, or None."""
@@ -92,6 +106,7 @@ class CubePoseEstimator:
         if self.crop is not None:
             x0, y0, x1, y1 = self.crop
             image_bgr = image_bgr[y0:y1, x0:x1]
+        image_bgr = self.correct(image_bgr)
         rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
         tensor = (torch.from_numpy(rgb).permute(2, 0, 1).float() / 255.0).to(self.device)
         with torch.no_grad():

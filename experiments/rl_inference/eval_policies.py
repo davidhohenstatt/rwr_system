@@ -374,6 +374,7 @@ class Evaluation:
         config = dict(mock=a.mock, mock_drop_after=a.mock_drop_after, exposure_us=a.exposure_us, iso=a.iso,
                       camera_id=a.camera_id, detector_ckpt=str(a.detector), device=a.device, cube_edge=a.cube_edge,
                       symmetric_cube=not a.lettered_cube,
+                      detect_gamma=getattr(a, "detect_gamma", 1.0), detect_clahe=getattr(a, "detect_clahe", 0.0),
                       window=not a.no_window, camera=getattr(a, "camera", True),  # demo.py: no camera, a dashboard
                       dashboard=getattr(a, "dashboard", False), fullscreen=getattr(a, "fullscreen", False))
         self.vision_process = ctx.Process(target=vision.run, args=(config, self.status_q, self.events_q, self.vision_stop,
@@ -627,7 +628,7 @@ class Evaluation:
                                                            or self.args.no_tracking))
                 temps = self.hand.temperatures()
                 cool = temps is not None and self.thermal.ready(temps, remaining)
-                too_warm = cool and cold_start and np.nanmax(temps) > wandb_results.MAX_START_C
+                too_warm = cool and cold_start and np.nanmax(temps) > self.args.max_start_temp
                 rest = self.rest.resting(now)
                 if rest is not None and home is not None and home_radius and lateral_offset(rest, home) > home_radius:
                     rest = None
@@ -647,7 +648,7 @@ class Evaluation:
                     hottest = int(np.nanargmax(temps))
                     self.show("cooling down", "orange",
                               f"COOLING: {self.joint_ids[hottest]} {temps[hottest]:.0f} C, {what} below "
-                              f"{wandb_results.MAX_START_C:.1f} C (cold start)", "orange")
+                              f"{self.args.max_start_temp:.1f} C (cold start)", "orange")
                 elif rest is None:
                     countdown_from = None
                     self.show("waiting for the cube", "yellow", "Put the cube in the palm  (space = " + what + " now)")
@@ -863,6 +864,10 @@ class Evaluation:
     def wait_for_uploads(self, timeout=600):
         """After the hand is off: wait for the uploads, and say which ones failed."""
         if not self.uploads:
+            return
+        if not self.args.wait_uploads and any(p.poll() is None for _, p in self.uploads):
+            print(f"The W&B upload(s) go on in the background; you can start the next evaluation now. A failed upload "
+                  f"is in {self.out / 'node_logs/wandb_upload.log'}; upload it again with --upload <run folder>.")
             return
         if any(p.poll() is None for _, p in self.uploads):
             print("Waiting for the W&B upload(s) (Ctrl+C: stop waiting; they go on by themselves) ...")
@@ -1211,6 +1216,9 @@ def parse_args(argv=None):
     p.add_argument("--servo-acc", type=int, help="Servo acceleration ramp (raw ACC register, 0..254) instead of "
                    "servo_acceleration_raw in the hand's config.yaml; the simulation was fit to the config's value.")
     p.add_argument("--temp-limit", type=float, default=65.0, help="Pause the run when a motor reaches this (deg C).")
+    p.add_argument("--max-start-temp", type=float, default=wandb_results.MAX_START_C, help="Start a run only when the "
+                   "hottest motor is at most this warm (deg C). Runs started above the default (42.5) are uploaded, "
+                   "but marked as not a cold start and left out of the W&B leaderboard.")
     p.add_argument("--temp-margin", type=float, default=2.0, help="Start only if every motor is expected to stay "
                    "this far below the limit.")
     p.add_argument("--drop-dist", type=float, default=0.06, help="Cube this far from where it rested = fallen (m, "
@@ -1229,6 +1237,10 @@ def parse_args(argv=None):
     p.add_argument("--exposure-us", type=int, default=5000, help="Camera exposure time; 0 = automatic (blurs a "
                    "turning cube).")
     p.add_argument("--iso", type=int, default=400, help="Camera sensitivity with a fixed exposure (100-1600).")
+    p.add_argument("--detect-gamma", type=float, default=1.0, help="Gamma of the image the detector gets (the window "
+                   "and video keep the camera image): below 1 brightens dark tones, e.g. 0.7 in dim light.")
+    p.add_argument("--detect-clahe", type=float, default=0.0, help="Local contrast boost (CLAHE clip limit) of the "
+                   "image the detector gets, e.g. 2; 0 = off.")
     p.add_argument("--camera-id", default="", help="OAK ID to use; default: the first one found.")
     p.add_argument("--calibration", type=Path, help="For policies with the cube pose: the camera calibration cam_T_tag "
                    "(.npy from apriltag_calibration.py), made with the camera where it is now. Policies without the "
@@ -1261,6 +1273,9 @@ def parse_args(argv=None):
                    "(download_policies.py fills it from W&B); default models_proprio/, with --hand baby models_baby/.")
     p.add_argument("--upload", nargs="+", type=Path, metavar="RUN_DIR", help="Only upload these saved run folders to "
                    "W&B (e.g. after a failed upload); runs already there are skipped.")
+    p.add_argument("--wait-uploads", action=argparse.BooleanOptionalAction, default=True,
+                   help="At the end, wait for the W&B uploads and report failed ones; --no-wait-uploads: exit at once, "
+                        "the uploads go on in the background.")
     p.add_argument("--wandb-video", action=argparse.BooleanOptionalAction, default=True,
                    help="Also upload video.mp4 as a playable W&B video (eval/video, about 25 MB per run); with "
                    "--upload, also to runs already on W&B without it.")
