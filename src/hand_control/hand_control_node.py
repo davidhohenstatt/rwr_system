@@ -49,6 +49,10 @@ class HandControllerNode(Node):
             # the current every joint is calibrated with (mA) instead of config.yaml's calibration_current; -1: the config's
             self.declare_parameter('hand_controller/calibration_current_ma', -1)
             calibration_current_ma = self.get_parameter('hand_controller/calibration_current_ma').value
+            # the motor bus's serial port instead of config.yaml's `port` ("": env ORCA_HAND_PORT, else the config's);
+            # needed when two hands are plugged in (competition app), a /dev/serial/by-id/... path
+            self.declare_parameter('hand_controller/port', '')
+            port = self.get_parameter('hand_controller/port').value
 
             config_dir_path = os.path.join(
                 get_package_share_directory("hand_control"),
@@ -75,7 +79,8 @@ class HandControllerNode(Node):
                                   acceleration_raw=None if acceleration_raw < 0 else int(acceleration_raw),
                                   **({} if max_current_ma < 0 else dict(max_current_ma=int(max_current_ma))),
                                   **({} if calibration_current_ma < 0 else
-                                     dict(calibration_current_ma=int(calibration_current_ma))))
+                                     dict(calibration_current_ma=int(calibration_current_ma))),
+                                  **({} if not port else dict(port=str(port))))
             # calibrate_wrist: with calibrate, also recalibrate an already calibrated wrist (orca_core skips it otherwise)
             self.declare_parameter('hand_controller/calibrate_wrist', False)
             calibrate_wrist = self.get_parameter('hand_controller/calibrate_wrist').value

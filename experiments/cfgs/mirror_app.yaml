@@ -1,0 +1,63 @@
+# Mirror app (experiments/teleop_camera/mirror_app/app.py): the laptop camera reads your right hand, the baby hand
+# and the big ORCA v2 hand copy its pose.
+#
+#   python experiments/teleop_camera/mirror_app/app.py                 # both hands
+#   python experiments/teleop_camera/mirror_app/app.py --list-devices  # serial ports and cameras
+#   python experiments/teleop_camera/mirror_app/app.py --mock          # no hands
+#
+# Paths are relative to the repository root (rwr_system), or absolute, or start with ~.
+
+common:
+  http_port: 8766          # the competition app has 8765
+  camera:
+    index: 0               # the laptop camera (--camera N; --list-devices)
+    depth_fix: true        # contact_depth_fix.py: the thumb tip takes the fingertip's depth when they overlap
+  ramp_s: 1.0              # Follow: from the measured pose to the camera's over this long
+  lost_hold_s: 0.4         # no hand in the camera for this long: the hands hold the last pose
+  temp_limit_c: 65.0       # a motor this hot: that hand's torque off until it cooled 5 C
+  extero:                  # the stand cameras (OAK, as for the cube evaluations), shown large in the page
+    enabled: true          # false (or --no-extero): none
+    exposure_us: 0         # 0: auto exposure (the evaluations fix 5000 us / ISO 400 for the cube detector)
+    iso: 400
+    zoom: 1.8              # the image cropped around the hand: this much magnified, centred on (x, y) as fractions
+    center: [0.5, 0.58]    # of the image (0.5, 0.5 = its middle; larger y = lower); per hand: camera_zoom, camera_center
+  out: logs/mirror_app     # the hand controllers' logs (node_logs/<hand>/hand_controller.log)
+
+layout: [baby, big]        # the page's hands, left to right (the camera in the middle)
+
+hands:
+  baby:
+    label: Baby hand
+    description: baby ORCA
+    color: yellow
+    hand: baby                       # orcahand_baby configs, URDF and retargeter files
+    ros_domain_id: 43                # each hand controller in its own ROS domain (both use /right/hand/...);
+                                     # not the competition app's 31 / 32
+    port: ""                         # REQUIRED with both hands plugged in: /dev/serial/by-id/... (--list-devices)
+    camera_id: "18443010011AAA0F00"  # this stand's OAK (MxID, --list-devices; seen on the baby stand 14 Dec); "" = any
+    mode: angles                     # angles | fingertips (switchable in the page)
+    angle_mapping: null              # null: experiments/cfgs/retargeter/angle_mapping_orcahand_baby_webcam.yaml
+    adjustments: null                # fingertips: null = mano_adjustment_orcahand_baby_webcam.yaml
+    one_euro_min_cutoff: 1.0         # Hz on a still hand (lower: smoother)
+    one_euro_beta: 0.01              # per deg/s (higher: less lag on fast moves)
+    max_speed_deg_s: 360             # per joint, on top of the servo ramp
+    wrist_deg: start                 # the wrist held here (the camera does not measure it): start = the evaluations'
+                                     # start angle (flexed, 2 deg before its limit), or deg; null: the retargeter's
+    controller: {servo_acc: null, max_current: null}   # null: config.yaml's
+  big:
+    label: Big hand
+    description: ORCA v2
+    color: turq
+    hand: v2
+    ros_domain_id: 44
+    port: ""
+    camera_id: "18443010310CC71200"  # seen on the big hand's stand 14 Dec
+    mode: angles
+    angle_mapping: null              # experiments/cfgs/retargeter/angle_mapping_orcahand_v2_webcam.yaml (the baby's
+                                     # human-side fit, not tuned on the big hand)
+    adjustments: null                # fingertips: no camera fit for v2: the glove's mano_adjustment_orcahand_v2.yaml
+    one_euro_min_cutoff: 1.0
+    one_euro_beta: 0.01
+    max_speed_deg_s: 360
+    wrist_deg: start
+    controller: {servo_acc: null, max_current: null}

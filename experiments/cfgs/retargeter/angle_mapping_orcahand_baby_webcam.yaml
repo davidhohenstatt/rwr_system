@@ -20,9 +20,3 @@ joints:
   pinky_abd: {offset: 10.6, gain: 1.0}
   pinky_mcp: {offset: 11.2, gain: 1.309}
   pinky_pip: {offset: 10.6, gain: 1.573}
-# thumb refinement (13 Dec, tuned with experiments/teleop_camera/sim_eval.py and the real session): the thumb
-# moves so its tip-to-fingertip vectors match the human's (scaled); replaces the pinch assist's snapping
-thumb_refine: true
-refine_reg_finger: 0.005
-refine_weight_pow: 3.0
-refine_nearest_boost: 4.0

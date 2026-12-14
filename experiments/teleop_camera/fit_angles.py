@@ -112,7 +112,6 @@ def main():
     gain[ti] = fit.x[4:]
 
     mapping = {"pip_dip_weight": 0.0, "pinch_assist": True, "pinch_d_full": 0.010, "pinch_d_none": 0.022,
-               "thumb_refine": True, "refine_reg_finger": 0.005, "refine_weight_pow": 3.0, "refine_nearest_boost": 4.0,
                "joints": {j: {"offset": round(float(offset[i]), 1), "gain": round(float(gain[i]), 3)}
                           for i, j in enumerate(n) if j != "wrist"}}
     a.set_mapping(mapping)
