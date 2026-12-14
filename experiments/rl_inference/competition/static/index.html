@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORCA Hand Competition · Real World Robotics</title>
+<link rel="icon" href="/static/rwr_hand_logo.png">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="masthead">
+  <img class="eth" src="/static/eth_logo_white.png" alt="ETH zürich">
+  <div class="title-block">
+    <h1><span class="hl">ORCA Hand Competition</span></h1>
+    <p id="subtitle">Baby hand against big hand · in-hand cube rotation</p>
+  </div>
+  <div class="course"><span>Real World Robotics Course</span><img src="/static/rwr_hand_logo.png" alt=""></div>
+</header>
+
+<section class="controls">
+  <div id="modes" class="tabs"></div>
+  <div id="direction" class="tabs dir"></div>
+  <label class="duration"><input id="duration" type="number" min="5" max="600" step="5"><span>s</span></label>
+  <div class="buttons">
+    <button id="btn-prepare" class="btn">Prepare</button>
+    <button id="btn-start" class="btn primary">Start</button>
+    <button id="btn-pause" class="btn primary">Pause</button>
+    <button id="btn-resume" class="btn primary">Continue</button>
+    <button id="btn-end" class="btn">End round</button>
+    <button id="btn-estop" class="btn estop" title="Torque off on both hands (key E)">E-Stop</button>
+  </div>
+</section>
+
+<section id="scoreboard" class="scoreboard"></section>
+
+<main id="stations" class="stations"></main>
+
+<section class="bottom">
+  <table id="history"><thead></thead><tbody></tbody></table>
+  <div id="log" class="log" hidden></div>
+</section>
+
+<footer class="footer">
+  <img src="/static/srl_logo.png" alt="Soft Robotics Laboratory" class="srl">
+  <div class="keys"><span><b>Space</b> start / continue</span><span><b>P</b> pause</span><span><b>E</b> E-stop</span><span><b>F</b> full screen</span>
+    <button id="btn-log" class="link">Events</button><span id="conn" class="conn">connecting …</span></div>
+  <img src="/static/orca_logo.png" alt="ORCA" class="orca">
+</footer>
+
+<div id="countdown" class="countdown" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<template id="station-template">
+  <article class="station">
+    <div class="station-head">
+      <h2></h2>
+      <span class="cube"></span>
+      <span class="state"></span>
+    </div>
+    <div class="picker">
+      <select class="model"></select>
+      <button class="btn small settings-toggle">Settings</button>
+    </div>
+    <div class="expected"></div>
+    <div class="warnings"></div>
+    <div class="view">
+      <div class="video">
+        <img class="stream" alt="">
+        <div class="overlay-state"></div>
+        <div class="overlay-banner" hidden></div>
+        <div class="winner" hidden>Winner</div>
+      </div>
+      <div class="settings" hidden>
+        <div class="settings-head"><h3>Settings</h3><button class="btn small close">Close</button></div>
+        <div class="devices">
+          <label>Hand USB<select class="dev-port"></select></label>
+          <label>Camera<select class="dev-cam"></select></label>
+          <button class="btn small dev-refresh">Refresh</button>
+        </div>
+        <p class="dev-note"></p>
+        <div class="note"></div>
+        <div class="fields">
+          <label data-task="spin">Speed <span class="unit">rad/s</span><input data-k="speed" type="number" step="0.1" min="0"></label>
+          <label data-task="goals">Goals <span class="unit">next goal</span><select data-k="goal_mode"><option value="uniform">uniform (random)</option><option value="face90">face90 (90° turns)</option></select></label>
+          <label data-task="goals">Goal tolerance <span class="unit">degrees</span><input data-k="goal_tolerance_deg" type="number" step="1" min="2" max="90"></label>
+          <label data-task="goals">Hold at a goal <span class="unit">s · 0: none</span><input data-k="goal_hold_s" type="number" step="0.5" min="0" max="30"></label>
+          <label>Action alpha <span class="unit">0 to 1</span><input data-k="action_alpha" type="number" step="0.05" min="0.01" max="1"></label>
+          <label>Servo ramp <span class="unit">ACC · empty: config</span><input data-k="servo_acc" type="number" step="1" min="0" max="254"></label>
+          <label>Max current <span class="unit">mA · empty: config</span><input data-k="max_current" type="number" step="50" min="50" max="1500"></label>
+        </div>
+        <div class="row">
+          <button class="btn small primary apply">Apply</button>
+          <button class="btn small reset">Trained settings</button>
+        </div>
+        <p class="trained"></p>
+        <div class="hand-row">
+          <label>Max start temperature <span class="unit">°C</span><input class="start-temp" type="number" step="1" min="20" max="65"></label>
+          <span class="muted start-temp-note"></span>
+        </div>
+        <div class="chips"></div>
+        <div class="health"></div>
+        <div class="row station-buttons">
+          <button class="btn small s-prepare">Prepare</button>
+          <button class="btn small s-pause">Pause</button>
+          <button class="btn small s-resume">Continue</button>
+          <button class="btn small s-end">End run</button>
+          <button class="btn small s-park">Park</button>
+          <button class="btn small s-restart" title="Restart the hand controller (the hand moves to its neutral pose)">Restart controller</button>
+          <button class="btn small estop s-estop">E-Stop</button>
+        </div>
+      </div>
+    </div>
+    <div class="metrics">
+      <div class="metric turns"><div class="v">–</div><div class="k">turns</div></div>
+      <div class="metric speed"><div class="v">–</div><div class="k">rad/s</div></div>
+      <div class="metric temp"><div class="v">–</div><div class="k">hottest motor</div><div class="temps"></div></div>
+    </div>
+  </article>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

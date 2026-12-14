@@ -1,6 +1,7 @@
 """ORCA v2 hand controller. Drives the hand through the orca_core package,
 exposing the interface hand_control_node.py expects."""
 import dataclasses
+import os
 
 import numpy as np
 import yaml
@@ -12,14 +13,25 @@ from faive_system.src.hand_control.orca import servo_profile
 FEETECH_PRESENT_VOLTAGE = 62  # 0.1 V per unit; register 63 is the temperature in deg C
 
 
+PORT_ENV = "ORCA_HAND_PORT"  # serial port instead of config.yaml's (port: auto fails with two hands plugged in)
+
+
 class OrcaHandV2:
-    def __init__(self, config_path: str, acceleration_raw=None, max_current_ma=None, calibration_current_ma=None):
+    def __init__(self, config_path: str, acceleration_raw=None, max_current_ma=None, calibration_current_ma=None,
+                 port=None):
         # An explicit config_path skips orca_core's hardware autodetection.
         # calibration.yaml is read from and saved next to config_path.
         # acceleration_raw: the servo ramp to write instead of the config's servo_acceleration_raw (None: the config's)
         # max_current_ma: every motor's goal-current limit (mA) instead of the config's max_current (None: the
         # config's); written after orca_core's init_joints, which writes the config's (and calibrates with its own)
+        # port: the motor bus's serial port instead of config.yaml's `port` (None or "": the environment variable
+        # ORCA_HAND_PORT, else the config's). Needed when two hands are plugged in: `port: auto` finds two adapters.
+        # Use a stable /dev/serial/by-id/... path, so that each config always drives its own hand.
         self._hand = load_hand(config_path=config_path)
+        port = port or os.environ.get(PORT_ENV) or None
+        if port:
+            print(f"Serial port {port} (config.yaml: {self._hand.config.port})")
+            self._hand.config = dataclasses.replace(self._hand.config, port=str(port))
         with open(config_path) as stream:
             self._config_yaml = yaml.safe_load(stream)
         if acceleration_raw is not None:

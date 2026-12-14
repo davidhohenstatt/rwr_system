@@ -1,0 +1,286 @@
+# Hand competition (demo day 14 Dec 2026): the big ORCA v2 hand against the baby hand, side by side.
+#
+#   python experiments/rl_inference/competition/app.py                 # both hands, both cameras
+#   python experiments/rl_inference/competition/app.py --mock          # rehearsal: fake hands, drawn cubes
+#   python experiments/rl_inference/competition/app.py --list-devices  # serial ports and OAK cameras plugged in
+#
+# The page opens in its own window and closes with the app (Ctrl+C). Paths are relative to the repository root (rwr_system), or
+# absolute, or start with ~.
+#
+# Every model entry runs, by default, with the settings it was trained with / measured best with on the real hand:
+# servo_acc (raw ACC ramp; null = the hand's config.yaml), max_current (mA; null = config.yaml's), action_alpha
+# (null = the training value from the policy's .json) and speed (rad/s, the magnitude; the direction is chosen in the
+# app). All of them can be changed in the app for one run ("Settings"); the app marks a value that differs from the
+# training value.
+#
+# results: what the model did on the real hand, per direction (turns in 60 s, from logs/real_eval/results.csv);
+# shown in the app next to the model. Baby-hand x results are NOT verified (x-axis turn counts can be rocking plus
+# detection glitches: check the video).
+
+common:
+  duration_s: 60          # seconds of policy time per run (pauses do not count)
+  countdown_s: 3          # after Start, before both hands start together
+  start_temp_c: 45.0      # Start asks for a confirmation while a motor is warmer than this
+  temp_limit_c: 65.0      # a motor this hot during a run: that hand stops (torque off) until you continue it
+  temp_margin_c: 2.0
+  out: logs/competition   # a folder per session, a folder per run (video.mp4, joints.csv, trace.csv, meta.json),
+                          # competition.csv with one row per round
+  record_video: true
+  torch_threads: 1
+  symmetric_cube: true    # the cube's faces look alike: the detector relabels the corners frame to frame
+  detector_device: auto   # cuda | cpu | auto
+  http_port: 8765
+
+cubes:                    # edge length in m, for the cube detector and the turn counter
+  big: 0.045
+  small: 0.0225
+
+layout: [baby, big]        # the page's stations, left to right
+
+stations:
+  big:
+    label: Big hand
+    hand: v2                          # cube_spin_policy / hands.py name
+    description: ORCA v2
+    ros_domain_id: 31                 # each hand controller in its own ROS domain (both publish /right/hand/...)
+    port: ""                          # REQUIRED with both hands plugged in: /dev/serial/by-id/... (--list-devices);
+                                      # "" = config.yaml's port (auto: works only with one hand plugged in)
+    camera_id: ""                     # REQUIRED with two cameras: the OAK's MxID (--list-devices); "" = the first found
+    exposure_us: 5000
+    iso: 400
+    calibration: experiments/cfgs/calibration/camera_extrinsics_2026-11-13.npy   # cam_T_tag (apriltag_calibration.py); = the Nov eval's ~/camera_extrinsics.npy
+    hand_to_tag: [0.0, -0.04, 0.423, 60.0, 0.0, 0.0]      # m, deg; with the calibration: the camera in the hand
+    alignment: null                   # align_camera.py's .yaml (its calibration + hand_to_tag win over the two above),
+                                      # e.g. experiments/cfgs/calibration/competition_big.yaml
+    start_wrist_deg: null             # null: flexed, 2 deg before its limit (as the evaluation)
+    model_dirs: [models_proprio, models_extero]
+    controller: {servo_acc: null, max_current: null}     # at start-up, before a model asks for its own
+  baby:
+    label: Baby hand
+    hand: baby
+    description: baby ORCA (task x)
+    ros_domain_id: 32
+    port: ""
+    camera_id: ""
+    exposure_us: 5000
+    iso: 400
+    calibration: experiments/cfgs/calibration/camera_extrinsics_baby_2026-12-13.npy
+    hand_to_tag: [0.002, -0.0729, 0.44101, 60.0, 0.0, 0.0]
+    alignment: null                   # e.g. experiments/cfgs/calibration/competition_baby.yaml (align_camera.py)
+    start_wrist_deg: null
+    model_dirs: [models_baby]
+    controller: {servo_acc: null, max_current: null}
+
+# The four competitions. cube: which cube each hand turns. axis: the axis the spin is commanded about (the direction,
+# + or -, is chosen in the app; + = counter-clockwise about the axis, right-hand rule, in the simulation's frame).
+modes:
+  small_z:
+    title: Small cube, z
+    subtitle: Both hands, the small cube
+    axis: z
+    cube: {big: small, baby: small}
+    models:
+      big:
+        - model: models_proprio/v2small_gerbil_shrink_e22_4395_policy.pt
+          servo_acc: 150
+          max_current: null           # config.yaml's 1200 mA
+          speed: 2.2
+          results: {"+": "2.2, 0.8 turns", "-": "not tested"}
+          note: Trained on the small cube (both directions). Best big-hand small-cube result so far, but slow.
+        - model: models_proprio/v2small_gerbil_shrink_wide_e22_4395_policy.pt
+          servo_acc: 150
+          max_current: null
+          speed: 2.2
+          results: {"+": "0.5 turns (drops)", "-": "not tested"}
+          note: Wider randomisation than shrink_e22.
+        - model: models_proprio/rooster_acc0chirp_9000_policy.pt
+          servo_acc: 0
+          max_current: 1200
+          speed: 2.4
+          results: {"+": "not tested on the small cube (big cube 33.6)", "-": "not tested"}
+          note: The big-cube champion, never tried on the small cube.
+      baby: &baby_z
+        - model: models_baby/tiny_bead_1750_policy.pt
+          servo_acc: null             # config.yaml's 150
+          max_current: null           # config.yaml's 410 mA (wrist 1000 mA)
+          speed: 1.5
+          results: {"+": "10.1-14.7 turns (avg 12.3, 10 runs)", "-": "not tested (trained both)"}
+          note: Most reliable baby model. With the palm interface only 2.3 turns (13 Dec).
+        - model: models_baby/tiny_beads47_1500_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.5
+          results: {"+": "13.0 turns", "-": "not tested (trained both)"}
+          note: Bead recipe, seed 47. One run so far.
+        - model: models_baby/baby_core_m2_3750_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.5
+          results: {"+": "8.5-12.8 turns", "-": "trained +z only"}
+          note: M2 gait (index still, ring drives). Fragile at other loop rates.
+        - model: models_baby/tiny_beadp240s43_750_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.5
+          results: {"+": "10.0-11.2 turns", "-": "not tested (trained both)"}
+          note: Bead recipe at 240 Hz physics.
+  z:
+    title: Own cube, z
+    subtitle: Each hand its own cube
+    axis: z
+    cube: {big: big, baby: small}
+    models:
+      big:
+        - model: models_proprio/rooster_acc0chirp_9000_policy.pt
+          servo_acc: 0
+          max_current: 1200
+          speed: 2.4
+          results: {"+": "29.5-35.7 turns (avg 33.6, 12 runs)", "-": "not tested"}
+          note: Best proprioceptive model. Needs the servo ramp off (acc 0).
+        - model: models_proprio/lemur_ibexz_z_policy.pt
+          servo_acc: 250
+          max_current: 1200
+          speed: 2.5
+          results: {"+": "23.1 turns", "-": "15.0 turns"}
+          note: The only big-hand model measured in both directions. Uses the camera (cube pose).
+        - model: models_extero/extero_rooster_8500_policy.pt
+          servo_acc: 0
+          max_current: 1200
+          speed: 2.4
+          results: {"+": "33.2, 31.9 turns", "-": "not tested"}
+          note: Exteroceptive rooster (camera). Needs the calibration.
+      baby: *baby_z
+  x:
+    title: Own cube, x
+    subtitle: Each hand its own cube
+    axis: x
+    cube: {big: big, baby: small}
+    models:
+      big:
+        - model: models_proprio/lemur_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "9.2-12.1 turns", "-": "1.1 turns"}
+          note: All-axes lemur (uses the camera). Works only at ramp 150; good direction +x.
+        - model: models_proprio/lemur_ibexz_a02_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "11.8, 6.3 turns", "-": "not tested"}
+          note: lemur + ibex z distilled. The 16 Nov demo model.
+        - model: models_proprio/lemur_ibexz_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "10.3, 5.7 turns", "-": "-0.9 turns"}
+          note: Distillation without the alpha fix.
+      baby:
+        - model: models_baby/battery_lemur_nocap_2550_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 0.9
+          results: {"+": "1.1 turns, no drop", "-": "not tested"}
+          note: No baby model turns about x; this one held the cube in +x (the big lemur's direction). Not verified on video.
+        - model: models_baby/lynx_lemurwarm_5200_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.0
+          results: {"+": "1.2 turns (2 drops)", "-": "2.7 turns (with interface), 0.4"}
+          note: lemur fine-tuned on the tiny hand (x/y). Best baby -x, but the big lemur only turns +x. Not verified on video.
+        - model: models_baby/lemur_big_4999_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.0
+          results: {"+": "drops", "-": "1.4 turns"}
+          note: Big-hand lemur zero-shot on the baby hand. Not verified on video.
+  y:
+    title: Own cube, y
+    subtitle: Each hand its own cube
+    axis: y
+    cube: {big: big, baby: small}
+    models:
+      big:
+        - model: models_proprio/lemur_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "1.8-3.5 turns (drops)", "-": "6.6-9.8 turns"}
+          note: All-axes lemur (uses the camera). Good direction -y.
+        - model: models_proprio/lemur_robust_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "2.2 turns", "-": "9.3 turns"}
+          note: lemur + realistic tracker.
+        - model: models_proprio/lemur_ibexz_a02_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "not tested", "-": "8.4 turns"}
+          note: The 16 Nov demo model.
+      baby:
+        - model: models_baby/washer_lemur_y_1100_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 0.9
+          results: {"+": "3.4 turns", "-": "10.3 turns"}
+          note: y-only training. Best baby -y.
+        - model: models_baby/sequin_lemur_nocap_s43_2900_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 0.9
+          results: {"+": "10.2 turns (1.2 with interface)", "-": "6.1 turns"}
+          note: Best baby +y (without the palm interface).
+        - model: models_baby/puma_lemurwarm_slip_5050_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.0
+          results: {"+": "2.8 turns (with interface)", "-": "6.0, 5.3 (with interface) turns"}
+          note: Most robust to the palm interface so far.
+
+  goals:                  # orientation tracking (task 1's optional goal task): no axis, no direction
+    title: "Orientation"
+    subtitle: "Goal orientations, each hand its own cube"
+    task: goals
+    cube: {big: big, baby: small}
+    # defaults for every model (a model entry can set its own): a goal counts as reached within the tolerance; the
+    # hand then holds still for goal_hold_s (the run's clock stops meanwhile), then the next goal; goal_mode: uniform
+    # (random orientations) or face90 (each goal 90 deg from the last); null: the model's training
+    goal_tolerance_deg: 23    # 0.4 rad, as in task 1's demo
+    goal_hold_s: 2.0
+    goal_mode: null
+    models:
+      big:
+        - model: models_proprio/manta_policy.pt
+          servo_acc: 150
+          max_current: 900
+          goal_mode: face90
+          result: "14 goals in 120 s (face90); 3-6 in 60 s (uniform)"
+          note: Best big-hand goal policy (15 Nov, ramp 150, 900 mA). Trained with uniform goals; face90 gave the most.
+        - model: models_proprio/manta_hold_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          result: "7, 3 goals in 60 s"
+          note: Trained with face90 goals and holding at each goal (16 Nov, ramp 150, 1200 mA).
+      baby:
+        - model: models_baby/screw_manta_1850_policy.pt
+          servo_acc: null
+          max_current: null
+          result: "5 goals in 60 s (1 run)"
+          note: Best baby goal policy (13 Dec, config ramp and current). No drop in that run.
+        - model: models_baby/needle_manta_2600_policy.pt
+          servo_acc: null
+          max_current: null
+          result: "2 goals in 60 s (1 run)"
+          note: Two drops in that run.
+        - model: models_baby/needle_hold_face90_3149_policy.pt
+          servo_acc: null
+          max_current: null
+          result: "2 goals in 60 s (1 run)"
+          note: Trained with face90 goals and holding at each goal.
+        - model: models_baby/screw_manta_2100_policy.pt
+          servo_acc: null
+          max_current: null
+          result: "not tested"
+          note: A later checkpoint of screw_manta_1850.
