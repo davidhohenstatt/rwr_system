@@ -71,13 +71,16 @@ stations:
     model_dirs: [models_baby]
     controller: {servo_acc: null, max_current: null}
 
-# The four competitions. cube: which cube each hand turns. axis: the axis the spin is commanded about (the direction,
-# + or -, is chosen in the app; + = counter-clockwise about the axis, right-hand rule, in the simulation's frame).
+# The four competitions. cube: which cube each hand turns. axis: the axis the spin is commanded about. direction: the
+# direction (+1 or -1) a session starts with in this mode, the one the models were tested and ranked in (it can be
+# changed in the app; each mode keeps its own). + = counter-clockwise about the axis, right-hand rule, in the
+# simulation's frame. Each session starts with the first model of each list (the ranked best).
 modes:
   small_z:
     title: Small cube, z
     subtitle: Both hands, the small cube
     axis: z
+    direction: 1
     cube: {big: small, baby: small}
     models:
       big:
@@ -85,8 +88,20 @@ modes:
           servo_acc: 150
           max_current: null           # config.yaml's 1200 mA
           speed: 2.2
-          results: {"+": "2.2, 0.8 turns", "-": "not tested"}
+          results: {"+": "2.2, 0.8 turns (13 Dec)", "-": "not tested"}
           note: Trained on the small cube (both directions). Best big-hand small-cube result so far, but slow.
+        - model: models_proprio/v2small_gerbil_gentle_cont_5599_policy.pt
+          servo_acc: 150
+          max_current: null
+          speed: 2.2
+          results: {"+": "not tested", "-": "not tested"}
+          note: Final checkpoint of gerbil gentle (continued run), trained with the ramp-150 servo model.
+        - model: models_proprio/v2small_gerbil_gentle_cont_4800_policy.pt
+          servo_acc: 150
+          max_current: null
+          speed: 2.2
+          results: {"+": "not tested", "-": "not tested"}
+          note: Earlier checkpoint of the same gentle run.
         - model: models_proprio/v2small_gerbil_shrink_wide_e22_4395_policy.pt
           servo_acc: 150
           max_current: null
@@ -99,38 +114,78 @@ modes:
           speed: 2.4
           results: {"+": "not tested on the small cube (big cube 33.6)", "-": "not tested"}
           note: The big-cube champion, never tried on the small cube.
-      baby: &baby_z
-        - model: models_baby/tiny_bead_1750_policy.pt
+      baby: &baby_z   # ranked by the 14 Dec comparison (two rounds, +z, 1.5 rad/s, no drops in any run)
+        - model: models_baby/tiny_beads47_1500_policy.pt
           servo_acc: null             # config.yaml's 150
           max_current: null           # config.yaml's 410 mA (wrist 1000 mA)
           speed: 1.5
-          results: {"+": "10.1-14.7 turns (avg 12.3, 10 runs)", "-": "not tested (trained both)"}
-          note: Most reliable baby model. With the palm interface only 2.3 turns (13 Dec).
-        - model: models_baby/tiny_beads47_1500_policy.pt
+          results: {"+": "14.9, 15.6 turns (14 Dec); 13.0 (13 Dec)", "-": "not tested"}
+          note: #1 on 14 Dec, fastest in both rounds. Bead recipe, seed 47. Rocks the cube a bit more than bead 1750.
+        - model: models_baby/tiny_beads47_1750_policy.pt
           servo_acc: null
           max_current: null
           speed: 1.5
-          results: {"+": "13.0 turns", "-": "not tested (trained both)"}
-          note: Bead recipe, seed 47. One run so far.
+          results: {"+": "14.1, 13.2 turns (14 Dec)", "-": "not tested"}
+          note: #2 on 14 Dec. Same run as #1, later checkpoint.
+        - model: models_baby/tiny_beads47_2249_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.5
+          results: {"+": "15.2, 13.0, 13.7, 12.5 turns (14 Dec)", "-": "not tested"}
+          note: #3 on 14 Dec. Final checkpoint of seed 47; the most runs, all above 12.5.
+        - model: models_baby/tiny_bead_1750_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.5
+          results: {"+": "12.7, 10.5 turns (14 Dec); avg 12.3 over 10 earlier runs", "-": "not tested"}
+          note: #4 on 14 Dec. Steadiest (least rocking) but slower, longest stalls (3-4 s).
         - model: models_baby/baby_core_m2_3750_policy.pt
           servo_acc: null
           max_current: null
           speed: 1.5
-          results: {"+": "8.5-12.8 turns", "-": "trained +z only"}
-          note: M2 gait (index still, ring drives). Fragile at other loop rates.
+          results: {"+": "7.4, 12.6 turns (14 Dec); 8.5-12.8 earlier", "-": "not tested"}
+          note: #5 on 14 Dec. M2 gait (index still, ring drives); varies from run to run.
+        - model: models_baby/tiny_bead_1500_policy.pt
+          servo_acc: null
+          max_current: null
+          speed: 1.5
+          results: {"+": "1.3, 0.5 turns (14 Dec, stalls > 20 s); 11.3 on 12 Dec", "-": "not tested"}
+          note: #6 on 14 Dec. Collapsed today; do not use.
         - model: models_baby/tiny_beadp240s43_750_policy.pt
           servo_acc: null
           max_current: null
           speed: 1.5
-          results: {"+": "10.0-11.2 turns", "-": "not tested (trained both)"}
-          note: Bead recipe at 240 Hz physics.
+          results: {"+": "10.0-11.2 turns (13 Dec)", "-": "not tested"}
+          note: Not in the 14 Dec comparison. Bead recipe at 240 Hz physics.
   z:
     title: Own cube, z
     subtitle: Each hand its own cube
     axis: z
+    direction: 1
     cube: {big: big, baby: small}
     models:
       big:
+        - model: models_proprio/ibex_aramp05_policy.pt
+          servo_acc: 150                # standard ramp (team default config)
+          max_current: 900              # standard current: orca_core's Feetech default ("max_current: default")
+          action_alpha: 0.5             # trained alpha (alpha ramp to 0.5)
+          speed: 2.2
+          results: {"+": "18.7 turns (13 Nov)", "-": "not tested"}
+          note: Best big-cube model on the standard settings (ramp 150, 900 mA, alpha 0.5).
+        - model: models_proprio/ibex_aramp05_wrist_policy.pt
+          servo_acc: 150                # standard ramp (team default config)
+          max_current: 900              # standard current: orca_core's Feetech default ("max_current: default")
+          action_alpha: 0.5             # trained alpha (alpha ramp to 0.5)
+          speed: 2.2
+          results: {"+": "18.6 turns (14 Nov)", "-": "not tested"}
+          note: ibex_aramp05 with the wrist; standard settings.
+        - model: models_proprio/paca_aramp05_policy.pt
+          servo_acc: 150                # standard ramp (team default config)
+          max_current: 900              # standard current: orca_core's Feetech default ("max_current: default")
+          action_alpha: 0.5             # trained alpha (alpha ramp to 0.5)
+          speed: 2.2
+          results: {"+": "17.9-18.0 turns (13 Nov)", "-": "not tested"}
+          note: Standard settings.
         - model: models_proprio/rooster_acc0chirp_9000_policy.pt
           servo_acc: 0
           max_current: 1200
@@ -154,6 +209,7 @@ modes:
     title: Own cube, x
     subtitle: Each hand its own cube
     axis: x
+    direction: 1
     cube: {big: big, baby: small}
     models:
       big:
@@ -198,89 +254,68 @@ modes:
     title: Own cube, y
     subtitle: Each hand its own cube
     axis: y
+    direction: -1
     cube: {big: big, baby: small}
     models:
-      big:
-        - model: models_proprio/lemur_policy.pt
-          servo_acc: 150
-          max_current: 1200
-          speed: 1.0
-          results: {"+": "1.8-3.5 turns (drops)", "-": "6.6-9.8 turns"}
-          note: All-axes lemur (uses the camera). Good direction -y.
+      big:   # order chosen 14 Dec (round 1 at -y, ramp 150, 1200 mA)
         - model: models_proprio/lemur_robust_policy.pt
           servo_acc: 150
           max_current: 1200
           speed: 1.0
-          results: {"+": "2.2 turns", "-": "9.3 turns"}
-          note: lemur + realistic tracker.
+          results: {"+": "2.2 turns", "-": "8.7 turns (14 Dec); 9.3 (16 Nov)"}
+          note: lemur + realistic tracker (uses the camera). Best -y on 14 Dec.
         - model: models_proprio/lemur_ibexz_a02_policy.pt
           servo_acc: 150
           max_current: 1200
           speed: 1.0
-          results: {"+": "not tested", "-": "8.4 turns"}
-          note: The 16 Nov demo model.
-      baby:
-        - model: models_baby/washer_lemur_y_1100_policy.pt
+          results: {"+": "not tested", "-": "8.1 turns (14 Dec); 8.4 (16 Nov)"}
+          note: lemur + ibex z distilled, the 16 Nov demo model (uses the camera).
+        - model: models_proprio/lemur_ibexz_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "3.1 turns (1 drop)", "-": "6.9 turns (14 Dec); 9.0 (16 Nov)"}
+          note: Distillation without the alpha fix (uses the camera).
+        - model: models_proprio/lemur_calm_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "2.0 turns", "-": "5.9 turns (14 Dec); 8.4 (16 Nov)"}
+          note: lemur + cube velocity penalty (uses the camera).
+        - model: models_proprio/lemur_policy.pt
+          servo_acc: 150
+          max_current: 1200
+          speed: 1.0
+          results: {"+": "1.8-3.5 turns (drops)", "-": "5.5 turns (14 Dec); 6.6-9.8 (Nov)"}
+          note: All-axes lemur (uses the camera).
+      baby:   # big-hand lemur warm start only (the others did not learn a real y rotation); order chosen 14 Dec
+        - model: models_baby/lemur_big_4999_policy.pt
           servo_acc: null
           max_current: null
-          speed: 0.9
-          results: {"+": "3.4 turns", "-": "10.3 turns"}
-          note: y-only training. Best baby -y.
-        - model: models_baby/sequin_lemur_nocap_s43_2900_policy.pt
+          speed: 1.0
+          results: {"+": "drops", "-": "8.3 turns, no drop (14 Dec); 7.1 (13 Dec); 3.9 with interface"}
+          note: Big-hand lemur 4999 zero-shot on the baby hand. Best -y.
+        - model: models_baby/lynx_lemurwarm_7100_policy.pt
           servo_acc: null
           max_current: null
-          speed: 0.9
-          results: {"+": "10.2 turns (1.2 with interface)", "-": "6.1 turns"}
-          note: Best baby +y (without the palm interface).
+          speed: 1.0
+          results: {"+": "not tested", "-": "-0.5 turns, 1 drop (14 Dec); 2.9 (1 drop)"}
+          note: lemur fine-tuned on the tiny hand (A), final checkpoint.
         - model: models_baby/puma_lemurwarm_slip_5050_policy.pt
           servo_acc: null
           max_current: null
           speed: 1.0
-          results: {"+": "2.8 turns (with interface)", "-": "6.0, 5.3 (with interface) turns"}
-          note: Most robust to the palm interface so far.
-
-  goals:                  # orientation tracking (task 1's optional goal task): no axis, no direction
-    title: "Orientation"
-    subtitle: "Goal orientations, each hand its own cube"
-    task: goals
-    cube: {big: big, baby: small}
-    # defaults for every model (a model entry can set its own): a goal counts as reached within the tolerance; the
-    # hand then holds still for goal_hold_s (the run's clock stops meanwhile), then the next goal; goal_mode: uniform
-    # (random orientations) or face90 (each goal 90 deg from the last); null: the model's training
-    goal_tolerance_deg: 23    # 0.4 rad, as in task 1's demo
-    goal_hold_s: 2.0
-    goal_mode: null
-    models:
-      big:
-        - model: models_proprio/manta_policy.pt
-          servo_acc: 150
-          max_current: 900
-          goal_mode: face90
-          result: "14 goals in 120 s (face90); 3-6 in 60 s (uniform)"
-          note: Best big-hand goal policy (15 Nov, ramp 150, 900 mA). Trained with uniform goals; face90 gave the most.
-        - model: models_proprio/manta_hold_policy.pt
-          servo_acc: 150
-          max_current: 1200
-          result: "7, 3 goals in 60 s"
-          note: Trained with face90 goals and holding at each goal (16 Nov, ramp 150, 1200 mA).
-      baby:
-        - model: models_baby/screw_manta_1850_policy.pt
+          results: {"+": "2.8 turns (with interface)", "-": "2.8 turns, no drop (14 Dec); 6.0; 5.3 with interface"}
+          note: lemur fine-tuned on the tiny hand with slip (B), early checkpoint.
+        - model: models_baby/puma_lemurwarm_slip_6100_policy.pt
           servo_acc: null
           max_current: null
-          result: "5 goals in 60 s (1 run)"
-          note: Best baby goal policy (13 Dec, config ramp and current). No drop in that run.
-        - model: models_baby/needle_manta_2600_policy.pt
+          speed: 1.0
+          results: {"+": "not tested", "-": "-1.8 turns, no drop (14 Dec)"}
+          note: Later checkpoint of puma (B).
+        - model: models_baby/lynx_lemurwarm_5200_policy.pt
           servo_acc: null
           max_current: null
-          result: "2 goals in 60 s (1 run)"
-          note: Two drops in that run.
-        - model: models_baby/needle_hold_face90_3149_policy.pt
-          servo_acc: null
-          max_current: null
-          result: "2 goals in 60 s (1 run)"
-          note: Trained with face90 goals and holding at each goal.
-        - model: models_baby/screw_manta_2100_policy.pt
-          servo_acc: null
-          max_current: null
-          result: "not tested"
-          note: A later checkpoint of screw_manta_1850.
+          speed: 1.0
+          results: {"+": "1.5 turns; -0.3 with interface", "-": "-0.7 turns, 2 drops (14 Dec); 4.5 with interface (2 drops)"}
+          note: Early checkpoint of lynx (A).

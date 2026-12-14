@@ -286,20 +286,22 @@ class App:
         modes = list(self.catalog.modes)
         saved = self.load_selection()
         self.mode = saved.get("mode") if saved.get("mode") in modes else modes[0]
-        self.direction = int(saved.get("direction", 1)) or 1
+        # each mode its own direction; a session starts with the one in the config (the direction the mode's models
+        # were tested and ranked in), changes on the page last for the session
+        self.directions = {m: (1 if int(self.catalog.modes[m].get("direction", 1) or 1) > 0 else -1) for m in modes}
+        self.direction = self.directions[self.mode]
         self.duration = float(self.common.get("duration_s", 60))   # each session starts at the standard length
         # Start asks for a confirmation while a motor of a hand is warmer than this (per hand, set on the page)
         self.start_temp = {n: float(config["stations"][n].get("start_temp_c", self.common.get("start_temp_c", 45)))
                            for n in self.names}
-        self.selection = saved.get("selection") or {}
+        # a session starts with each mode's first model (the config's lists are ranked, best first) and no overrides
+        self.selection = {}
         self.prepared = {}        # station -> the spec it was prepared with
         for mode in modes:
-            self.selection.setdefault(mode, {})
+            self.selection[mode] = {}
             for n in self.names:
                 entries = self.catalog.entries(mode, n)
-                sel = self.selection[mode].get(n)
-                if not sel or not sel.get("model"):
-                    self.selection[mode][n] = dict(model=entries[0]["model"] if entries else "", overrides={})
+                self.selection[mode][n] = dict(model=entries[0]["model"] if entries else "", overrides={})
 
     # -- persistence
     def load_devices(self):
@@ -325,7 +327,8 @@ class App:
     def save_selection(self):
         try:
             (self.out / "last_selection.json").write_text(json.dumps(dict(
-                mode=self.mode, direction=self.direction, duration=self.duration, selection=self.selection), indent=1))
+                mode=self.mode, direction=self.direction, directions=self.directions, duration=self.duration,
+                selection=self.selection), indent=1))
         except OSError:
             pass
 
@@ -618,8 +621,10 @@ class App:
                 if body["mode"] not in self.catalog.modes:
                     raise ValueError("unknown mode")
                 self.mode = body["mode"]
+                self.direction = self.directions[self.mode]
             elif cmd == "set_direction":
                 self.direction = 1 if int(body["direction"]) > 0 else -1
+                self.directions[self.mode] = self.direction
             elif cmd == "assign":
                 self.assign(body["station"], body)
             elif cmd == "set_start_temp":
