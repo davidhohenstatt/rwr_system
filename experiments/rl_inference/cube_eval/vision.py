@@ -186,7 +186,7 @@ class Recorder:
 
 def run(config, status_q, events_q, stop, twin_q=None):
     """The process: config is a dict (mock, mock_drop_after, exposure_us, iso, camera_id, detector_ckpt, device,
-    cube_edge, window, trail_s, camera, dashboard, fullscreen). twin_q: (time, BGR panel) of the digital twin (twin_render), pasted into the frame."""
+    cube_edge, window, camera, dashboard, fullscreen). twin_q: (time, BGR panel) of the digital twin (twin_render), pasted into the frame."""
     # Ctrl+C in the terminal also reaches this process: ignore it, so that the video is closed properly when the
     # main process asks this one to stop
     signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -219,7 +219,6 @@ def _run(config, status_q, events_q, stop, twin_q=None):
     lock = threading.Lock()
     shared = dict(image=None, image_time=0.0, image_id=0, detection=None, detection_time=None)
     detection_times = deque(maxlen=50)
-    trail = deque()  # (time, pixel) of the cube's centre
 
     def detect_loop():
         done = 0
@@ -239,8 +238,6 @@ def _run(config, status_q, events_q, stop, twin_q=None):
             with lock:
                 shared["detection"], shared["detection_time"] = (R, t, corners), stamp
                 detection_times.append(stamp)
-                if centre is not None:
-                    trail.append((stamp, pixel))
             events_q.put(("det", stamp, t.tolist(), Rotation.from_matrix(R).as_quat().tolist(), pixel))
 
     if detector is not None:
@@ -260,7 +257,7 @@ def _run(config, status_q, events_q, stop, twin_q=None):
                 cv2.setWindowProperty(window, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
         else:
             cv2.resizeWindow(window, 960, 540)
-    status, recorder, record_path, trail_id = {}, None, None, None
+    status, recorder, record_path = {}, None, None
     last_imu = 0.0
     twin_time, twin_panel = 0.0, None
     while not stop.is_set():
@@ -288,17 +285,11 @@ def _run(config, status_q, events_q, stop, twin_q=None):
                 shared["image"], shared["image_time"] = image, now
                 shared["image_id"] += 1
                 detection, detection_time = shared["detection"], shared["detection_time"]
-                if status.get("trail_id") != trail_id:  # a new run: the path starts anew
-                    trail_id = status.get("trail_id")
-                    trail.clear()
-                while trail and trail[0][0] < now - config.get("trail_s", 8.0):
-                    trail.popleft()
-                pixels = [p for _, p in trail]
                 hz = sum(1 for t in detection_times if now - t <= 2.0) / 2.0
             age = None if detection_time is None else now - detection_time
-            frame = render(image, status, detection, pixels, K, dist, config.get("cube_edge", 0.045), age, hz)
+            frame = render(image, status, detection, K, dist, config.get("cube_edge", 0.045), age, hz)
             if dashboard is not None:  # the dashboard has the figures: the camera view without them
-                view = render(image, status, detection, pixels, K, dist, config.get("cube_edge", 0.045), age, hz,
+                view = render(image, status, detection, K, dist, config.get("cube_edge", 0.045), age, hz,
                               panel=False)
         fresh_twin = None
         if twin_q is not None:

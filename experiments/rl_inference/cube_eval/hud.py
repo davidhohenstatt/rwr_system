@@ -62,11 +62,10 @@ def picture_in_picture(frame, panel, margin=8):
     return frame
 
 
-def render(image, status, detection, trail, K, dist=None, cube_edge=0.045, detection_age=None, detection_hz=0.0,
+def render(image, status, detection, K, dist=None, cube_edge=0.045, detection_age=None, detection_hz=0.0,
            panel=True):
-    """image: BGR. detection: (R, t, corner pixels) of the last detection or None. trail: [(x, y)] pixels of the cube
-    centre, oldest first. panel=False: only the cube and its path, without the figures and the banner (demo.py's
-    dashboard shows them). Returns a new image."""
+    """image: BGR. detection: (R, t, corner pixels) of the last detection or None. panel=False: only the cube, without
+    the figures and the banner (demo.py's dashboard shows them). Returns a new image."""
     frame = image.copy()
     h, w = frame.shape[:2]
 
@@ -77,14 +76,6 @@ def render(image, status, detection, trail, K, dist=None, cube_edge=0.045, detec
             c = (int(centre[0][0]), int(centre[0][1]))
             cv2.circle(frame, c, int(K[0][0] * status.get("drop_dist", 0.06) / home[2]), GRAY, 1, cv2.LINE_AA)
             cv2.drawMarker(frame, c, GRAY, cv2.MARKER_CROSS, 12, 1)
-
-    if len(trail) >= 2:  # the path of the cube's centre, fading toward the past
-        pts = np.asarray(trail, dtype=np.int32)
-        n = len(pts) - 1
-        for i in range(n):
-            fade = (i + 1) / n
-            cv2.line(frame, tuple(pts[i]), tuple(pts[i + 1]), (0, int(120 + 110 * fade), int(255 * fade)),
-                     1 if fade < 0.5 else 2, cv2.LINE_AA)
 
     fresh = detection is not None and detection_age is not None and detection_age < 1.0
     if fresh and K is not None:
